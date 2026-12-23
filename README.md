@@ -93,7 +93,7 @@ python3 claude_magpie_zh.py restore
 | `--app` | `/Applications/Claude.app` | 目标 Claude.app 路径 |
 | `--resources` | 自动拉取 | 指定本地词库 `resources` 目录，支持完全离线运行 |
 | `--stage-only` | 关闭 | 只在隔离目录完成构建与签名校验，不替换原应用 |
-| `--delayed-swap` | `0` | 延迟 N 秒后在独立会话中关闭并替换应用 |
+| `--delayed-swap` | `0` | 延迟 N 秒后在独立会话中关闭并替换应用，每次任务使用独立日志。只清理自动创建的空暂存目录 |
 | `--relaunch` | `auto` | 完成后拉起目标：`auto`（优先拉起 `Claude Magpie.app`）、`magpie`、`claude`、`none` |
 | `--backup-dir` | `/Applications` | 原版备份存放目录 |
 

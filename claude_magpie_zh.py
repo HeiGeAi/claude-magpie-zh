@@ -1012,36 +1012,50 @@ def schedule_delayed_swap(
     lang: str,
     relaunch_mode: str,
     delay_sec: int,
+    cleanup_stage: bool = False,
 ) -> Path:
-    log_path = Path(tempfile.gettempdir()) / "claude-magpie-zh-swap.log"
-    script_path = Path(tempfile.gettempdir()) / "claude-magpie-zh-swap.py"
     launch_target = resolve_relaunch_target(relaunch_mode, target_app)
-    payload = f"""#!/usr/bin/env python3
+    # Give each child its own immutable program. A later request cannot
+    # overwrite the arguments of a process that has not started yet.
+    payload = f"""
+import sys
 import time
 from pathlib import Path
-import sys
 sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})
 import claude_magpie_zh as mod
 
 time.sleep({int(delay_sec)})
-mod.swap_staged_into_place(
-    staged_app=Path({str(staged_app)!r}),
-    target_app=Path({str(target_app)!r}),
-    backup_dir=Path({str(backup_dir)!r}),
-    lang={lang!r},
-    relaunch_mode={relaunch_mode!r},
-)
+staged = Path({str(staged_app)!r})
+try:
+    mod.swap_staged_into_place(
+        staged_app=staged,
+        target_app=Path({str(target_app)!r}),
+        backup_dir=Path({str(backup_dir)!r}),
+        lang={lang!r},
+        relaunch_mode={relaunch_mode!r},
+    )
+finally:
+    if {cleanup_stage!r}:
+        # Never remove a failed staged app or unrelated files.
+        try:
+            staged.parent.rmdir()
+        except OSError:
+            pass
 """
-    script_path.write_text(payload, encoding="utf-8")
-    os.chmod(script_path, 0o755)
-    with log_path.open("w", encoding="utf-8") as lf:
-        subprocess.Popen(
-            [sys.executable, str(script_path)],
-            stdin=subprocess.DEVNULL,
-            stdout=lf,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
+    fd, filename = tempfile.mkstemp(prefix="claude-magpie-zh-swap.", suffix=".log")
+    log_path = Path(filename)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as lf:
+            subprocess.Popen(
+                [sys.executable, "-I", "-c", payload],
+                stdin=subprocess.DEVNULL,
+                stdout=lf,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+    except OSError:
+        log_path.unlink(missing_ok=True)
+        raise
     log(
         f"Scheduled detached swap in {delay_sec}s "
         f"(launch={launch_target}, log={log_path})"
@@ -1242,6 +1256,7 @@ def main(argv: list[str] | None = None) -> int:
                 lang=args.lang,
                 relaunch_mode=args.relaunch,
                 delay_sec=args.delayed_swap,
+                cleanup_stage=args.stage_dir is None,
             )
             return 0
 
